@@ -48,6 +48,13 @@
   // Navigateur intégré d'une app : pas de mot « Safari/ » dans l'identifiant du navigateur.
   var inApp = ios && !/Safari\//.test(navigator.userAgent);
 
+  // Ouvert dans le navigateur intégré de Slack : on bascule tout de suite vers Safari,
+  // sans attendre de clic. Si la bascule ne se fait pas, le bouton et l'encadré restent là.
+  if (inApp) {
+    location.href = safariUrl;
+    setTimeout(function () { document.getElementById('fallback').style.display = 'block'; }, 1500);
+  }
+
   var printStarted = false;
   window.addEventListener('beforeprint', function () { printStarted = true; });
   if (window.matchMedia) {
