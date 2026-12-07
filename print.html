@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Message Slack</title>
+<style id="styles">
+  body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#1d1c1d;background:#eceae6;margin:0;padding:24px 16px;}
+  .toolbar{max-width:794px;margin:0 auto 14px;display:flex;justify-content:flex-end;}
+  .toolbar button{font:inherit;font-weight:600;font-size:14px;background:#3b2416;color:#fff;border:0;border-radius:6px;padding:10px 20px;cursor:pointer;}
+  .toolbar button:disabled{opacity:.55;cursor:default;}
+  .sheet{max-width:794px;margin:0 auto;background:#fff;padding:48px 56px;border-radius:4px;}
+  .info{font-size:15px;color:#616061;text-align:center;margin:60px 0;}
+  .ios .toolbar{display:block;}
+  .ios .toolbar button{width:100%;font-size:19px;padding:18px;border-radius:10px;}
+</style>
+</head>
+<body>
+<div class="toolbar" id="toolbar"><button id="printBtn" disabled>Chargement…</button></div>
+<div class="sheet" id="sheet"><p class="info">Chargement du message…</p></div>
+
+<script>
+  // URL du script Google (celle qui finit par /exec)
+  var SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxX-X7nmnyHXbaIRJ4-YXE-JRSVlXvFWN696dGMQQ8gHJNZD_5yUlJd2w8va-_4PORTYg/exec';
+
+  var id = new URLSearchParams(location.search).get('id') || '';
+  var sheet = document.getElementById('sheet');
+  var btn = document.getElementById('printBtn');
+  var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+            (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (ios) document.body.classList.add('ios');
+
+  // Cette page n'est pas dans un cadre Google : le bouton peut donc ouvrir
+  // le menu d'impression, y compris sur iPhone et iPad.
+  btn.addEventListener('click', function () { window.print(); });
+
+  function ready() {
+    btn.disabled = false;
+    btn.textContent = '🖨️ Imprimer';
+    // Sur ordinateur, le menu d'impression s'ouvre tout seul.
+    // Sur iPhone/iPad, Apple exige un appui sur le bouton.
+    if (!ios) setTimeout(function () { window.print(); }, 300);
+  }
+
+  function getJson(params) {
+    return fetch(SCRIPT_URL + '?' + params + '&id=' + encodeURIComponent(id)).then(function (r) { return r.json(); });
+  }
+
+  function loadImage(fig) {
+    var box = fig.querySelector('.img-loading');
+    function fail() {
+      box.textContent = 'Image non disponible : ajoute l’app au canal pour l’imprimer.';
+      box.className = 'img-missing';
+    }
+    return getJson('img=' + fig.getAttribute('data-i')).then(function (r) {
+      if (!r || !r.src) return fail();
+      return new Promise(function (resolve) {
+        var img = new Image();
+        img.onload = resolve;
+        img.onerror = function () { fail(); resolve(); };
+        img.src = r.src;
+        fig.replaceChild(img, box);
+      });
+    }).catch(fail);
+  }
+
+  getJson('format=json').then(function (d) {
+    document.getElementById('styles').textContent += d.css;
+    sheet.innerHTML = d.html;
+    if (!d.ok) { document.getElementById('toolbar').style.display = 'none'; return; }
+    var figs = [].slice.call(sheet.querySelectorAll('figure[data-i]'));
+    var timeout = new Promise(function (resolve) { setTimeout(resolve, 20000); });
+    return Promise.race([Promise.all(figs.map(loadImage)), timeout]).then(ready);
+  }).catch(function () {
+    sheet.innerHTML = '<p class="info">Impossible de charger le message. Relance « Imprimer le message » depuis Slack.</p>';
+    document.getElementById('toolbar').style.display = 'none';
+  });
+</script>
+</body>
+</html>
