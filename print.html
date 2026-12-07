@@ -14,10 +14,19 @@
   .info{font-size:15px;color:#616061;text-align:center;margin:60px 0;}
   .ios .toolbar{display:block;}
   .ios .toolbar button{width:100%;font-size:19px;padding:18px;border-radius:10px;}
+  #fallback{display:none;max-width:794px;margin:0 auto 14px;background:#fff;border:2px solid #3b2416;border-radius:12px;padding:16px 20px;font-size:16px;line-height:1.5;}
+  #fallback a{display:block;text-align:center;background:#3b2416;color:#fff;text-decoration:none;font-weight:600;border-radius:8px;padding:14px;margin:10px 0 6px;}
+  #fallback small{color:#616061;}
+  @media print{#fallback{display:none !important;}}
 </style>
 </head>
 <body>
 <div class="toolbar" id="toolbar"><button id="printBtn" disabled>Chargement…</button></div>
+<div id="fallback">
+  L'app Slack ne laisse pas imprimer depuis son navigateur intégré.
+  <a id="safariLink" href="#">Ouvrir dans Safari pour imprimer</a>
+  <small>Ou : touche le bouton <b>Partager</b> ⬆︎ puis <b>Imprimer</b>.</small>
+</div>
 <div class="sheet" id="sheet"><p class="info">Chargement du message…</p></div>
 
 <script>
@@ -31,16 +40,41 @@
             (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (ios) document.body.classList.add('ios');
 
-  // Cette page n'est pas dans un cadre Google : le bouton peut donc ouvrir
-  // le menu d'impression, y compris sur iPhone et iPad.
-  btn.addEventListener('click', function () { window.print(); });
+  // Sur iPhone/iPad, le navigateur intégré de Slack ignore la demande d'impression.
+  // Safari, lui, l'accepte : on y ouvre la page avec le préfixe x-safari- (iOS 17 et plus).
+  var cleanUrl = location.href.split('#')[0];
+  var safariUrl = 'x-safari-' + cleanUrl + '#print';
+  document.getElementById('safariLink').href = safariUrl;
+  // Navigateur intégré d'une app : pas de mot « Safari/ » dans l'identifiant du navigateur.
+  var inApp = ios && !/Safari\//.test(navigator.userAgent);
+
+  var printStarted = false;
+  window.addEventListener('beforeprint', function () { printStarted = true; });
+  if (window.matchMedia) {
+    var mq = window.matchMedia('print');
+    var onChange = function (e) { if (e.matches) printStarted = true; };
+    if (mq.addEventListener) mq.addEventListener('change', onChange); else if (mq.addListener) mq.addListener(onChange);
+  }
+
+  function tryPrint() {
+    if (inApp) { location.href = safariUrl; return; }
+    printStarted = false;
+    window.print();
+    // Si rien ne s'est ouvert (navigateur intégré qui ignore l'impression), on propose Safari.
+    if (ios) setTimeout(function () {
+      if (!printStarted) document.getElementById('fallback').style.display = 'block';
+    }, 1200);
+  }
+
+  btn.addEventListener('click', tryPrint);
 
   function ready() {
     btn.disabled = false;
     btn.textContent = '🖨️ Imprimer';
     // Sur ordinateur, le menu d'impression s'ouvre tout seul.
-    // Sur iPhone/iPad, Apple exige un appui sur le bouton.
-    if (!ios) setTimeout(function () { window.print(); }, 300);
+    if (!ios) { setTimeout(function () { window.print(); }, 300); return; }
+    // Sur iPhone/iPad, quand on arrive depuis Slack dans Safari, on tente de l'ouvrir aussi.
+    if (location.hash === '#print' && !inApp) setTimeout(function () { window.print(); }, 300);
   }
 
   function getJson(params) {
